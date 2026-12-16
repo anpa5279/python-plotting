@@ -23,16 +23,17 @@ def plot_format(fontsize = 20):
     plt.rcParams['mathtext.it'] = 'DejaVu Serif:italic'
     plt.rcParams['mathtext.bf'] = 'DejaVu Serif:bold'
 ## for multiple case comparison plotting
-def comparison_plot_opt(cases, case_opt = 'coolwarm', distinct_groups = [1, ]):
+def comparison_plot_opt(cases, case_opt = 'viridis', distinct_groups = [1, ]):
     if isinstance(cases, int):
         ncases = cases
         cases = [f'case_{i}' for i in range(ncases)]
     else:
         ncases = len(cases)
     case_opts = {}
-    line_styles = ['dashed', 'dotted', 'dashdot', 'dashdotted', 'solid']
+    line_styles = ['solid', 'dashed', 'dotted', 'dashdot', ]
     markers = ['o', 's', '^', 'D', 'v', '*', 'x', '+', 'p', 'h']
     if len(distinct_groups)>1: # defining distinct groups by colors
+        print("Creating distinct sections")
         case_opt = ['Reds', 'Blues', 'Purples', 'Greens', 'Oranges', 'OrRd', 'BuPu'][0:len(distinct_groups)]
         for n, group in enumerate(distinct_groups):
             cmap = plt.get_cmap(case_opt[n], group+1)

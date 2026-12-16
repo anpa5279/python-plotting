@@ -27,7 +27,7 @@ negative_tracer_flag = False # calculates the number of negative tracer values i
 binning_only = False # certain calculations will be done with binning data
 
 # model options
-with_halos = False # or a number if halos are included in the data files
+with_halos = True # or a number if halos are included in the data files
 salinity = True
 
 # update flags if salinity is False
@@ -38,12 +38,12 @@ if not salinity:
 # ==========================================================
 # READER
 # ==========================================================
-folder = '/glade/derecho/scratch/apauls/outputs/version109/paper-tests/case2'
+folder = '/Users/annapauls/Documents/Github repositories/3d_langmuir_gpu/localoutputs/paper cases/case5/local tests/128-128-384'
 
 print(f"Reading data from {folder}")
 bin_path = os.path.join(folder, 'binning_rtz.h5')
 
-reader = OceananigansData(folder, salinity = salinity, with_halos=with_halos, Sval=0.1)
+reader = OceananigansData(folder, salinity = salinity, Sval=0.1, file_name='fields_wTS')
 
 # ==========================================================
 # PARAMETERS
@@ -66,7 +66,7 @@ lx = reader.lx
 time = reader.t
 
 dx_scale = max(dx[:-1]) # not including dz
-r = np.arange(dx[0]/2, lx[0]/2, dx_scale)
+r = np.arange(max(dx[:-1])/2, min(lx[:-1])/2, dx_scale)
 x, y, z = reader.x, reader.y, reader.z
 ncirc = min(nx[0], nx[1])//2 # full circular shells
 
@@ -75,7 +75,7 @@ ncirc = min(nx[0], nx[1])//2 # full circular shells
 # ==========================================================
 ###------------APPLYING AZIMUTHAL AVERAGING TO DATA-----------------###
 if binning_flag:
-    names = ['S', 'w', 'T']#['T', 'ur', 'utheta', 'w'] + (['S'] if reader.salinity else [])
+    names =['S', 'w', 'T']#['ur', 'utheta']# ['T', 'ur', 'utheta', 'w'] + (['S'] if reader.salinity else [])
     binned = binning_oc_multi(reader, names)   # add nt_max=3 while debugging
 
     h5names = {'T': 'ccc/T', 'ur': 'ccc/horizontal velocity',
@@ -88,10 +88,17 @@ if binning_flag:
         for n, arr in binned.items():
             if h5names[n] in f: del f[h5names[n]]
             f.create_dataset(h5names[n], data=arr)
+            arr_avg = np.mean(arr, axis = 1)
+            if 'averages/'+ n in f: del f['averages/'+ n]
+            f.create_dataset('averages/'+ n, data=arr_avg)
     del binned
+    with h5py.File(bin_path, "a") as f:
+        f.create_dataset('ccc/t', data=reader.t)
+
     print(f"Saved binning to {bin_path}")
     reader.binning = True
     reader.bin_file = 'binning_rtz.h5'
+
 ###------------APPLYING AZIMUTHAL AVERAGING TO DATA-----------------###
 if filtered_bins_flag:
     w_rz = reader.load_binning_var('w')
@@ -187,8 +194,8 @@ if planelsice_flag:
 
     if yz:
         T = reader.field_slice('T')
-        u = reader.field_slice('u')
-        v = reader.field_slice('v')
+        #u = reader.field_slice('u')
+        #v = reader.field_slice('v')
         w = reader.field_slice('w')
         if reader.salinity:
             S = reader.field_slice('S')
@@ -206,10 +213,10 @@ if planelsice_flag:
                     del f["YZ/x = 0/S"]
                 f.create_dataset("YZ/x = 0/S", data = S)
             f.create_dataset("YZ/x = 0/T", data=T)
-            f.create_dataset("YZ/x = 0/u", data=u)
-            f.create_dataset("YZ/x = 0/v", data=v)
+            #f.create_dataset("YZ/x = 0/u", data=u)
+            #f.create_dataset("YZ/x = 0/v", data=v)
             f.create_dataset("YZ/x = 0/w", data=w)
-        del S, T, u, v, w
+        del S, T, w #u, v, 
 
     print(f"Saved plane slices to {file_path}")
 

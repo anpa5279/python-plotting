@@ -1,0 +1,30 @@
+#!/bin/bash
+nodes=1
+cpus=8
+mem=50
+jobn=postprocessing
+file=oceananigans_setup.py
+
+cp $file scripts/
+cp diagnostics.py scripts/
+cp interpolation.py scripts/
+cp reader.py scripts/
+
+###uv init scripts
+cd scripts
+
+cat > EXEC_STEP << EXEC
+#!/bin/sh
+
+#PBS -A UCUB0166
+#PBS -N $jobn
+#PBS -q develop 
+#PBS -j oe
+#PBS -l walltime=02:50:00
+#PBS -l select=1:ncpus=$cpus:mem=${mem}GB
+
+python $file
+
+EXEC
+
+qsub < EXEC_STEP

@@ -1,36 +1,46 @@
 import numpy as np
-import dask.array as da
 import os 
-import h5py
+import scipy.sparse as sp
 
 from interpolation import velocities_to_center
-from physics import rms
-import scipy.sparse as sp
+from plotting_general import comparison_plot_opt
 
 ### -------------------------COLLECTING COMPARISON CASE INFO----------------- ###
 def comparison_info(variations, universal_folder):
-    wp = -0.001
-    if variations == 'WENO':
-        folder_names = ['S0 = 0.1 dTdz = 0.01 MLD = 60', 'S0 = 0.1 dTdz = 0.01 MLD = 60 WENO mod', 'S0 = 0.1 dTdz = 0.01 MLD = 60 WENO mod callback']
-        case_names = [r'Default', r'WENO modified', r'WENO modified with callback 0 function']
-        num_cases = len(folder_names)
-        dTdz = 0.01 * np.ones(num_cases) # background temperature gradient in K/m
-        mld = 60 * np.ones(num_cases)
-        F_s = wp * 0.1 * np.ones(num_cases)
+    if variations == 'top 3 cases':
+        dx_res = 0.25
+        folder_names = [f'WENO5/dx{dx_res}', f'WENO5/dx{dx_res*0.5}', f'WENO5/dx{dx_res*0.5**2}', 
+                        f'WENO9/dx{dx_res}', f'WENO9/dx{dx_res*0.5}', f'WENO9/dx{dx_res*0.5**2}'] 
+
+        case_names = [rf'WENO5, $\Delta x = {dx_res}$', rf'WENO5, $\Delta x = {dx_res*0.5}$', rf'WENO5, $\Delta x = {dx_res*0.5**2}$', 
+                    rf'WENO9, $\Delta x = {dx_res}$', rf'WENO9, $\Delta x = {dx_res*0.5}$', rf'WENO9, $\Delta x = {dx_res*0.5**2}$'] #
+        case_opt = [3, 3] #[1, ]
+        case_opt = comparison_plot_opt(case_names, distinct_groups = case_opt)
+        folder_names = [f'WENO5/dx{dx_res*0.5**2}', f'WENO9/dx{dx_res*0.5}', f'WENO9/dx{dx_res*0.5**2}']
+        case_names = [rf'WENO5, $\Delta x = {dx_res*0.5**2}$', rf'WENO9, $\Delta x = {dx_res*0.5}$', rf'WENO9, $\Delta x = {dx_res*0.5**2}$']
+        case_opt = {case: case_opt[case] for case in case_names}
+    elif variations == 'convergence tests':
+        dx_res = 0.25
+        folder_names = [f'WENO5/dx{dx_res}', f'WENO5/dx{dx_res*0.5}', f'WENO5/dx{dx_res*0.5**2}', 
+                        f'WENO9/dx{dx_res}', f'WENO9/dx{dx_res*0.5}', f'WENO9/dx{dx_res*0.5**2}'] 
+
+        case_names = [rf'WENO5, $\Delta x = {dx_res}$', rf'WENO5, $\Delta x = {dx_res*0.5}$', rf'WENO5, $\Delta x = {dx_res*0.5**2}$', 
+                    rf'WENO9, $\Delta x = {dx_res}$', rf'WENO9, $\Delta x = {dx_res*0.5}$', rf'WENO9, $\Delta x = {dx_res*0.5**2}$'] #
+        case_opt = [3, 3] #[1, ]
+        case_opt = comparison_plot_opt(case_names, distinct_groups = case_opt)
     else:
         print("Variation type not recognized.")
         return None # user defined specific case not defined here
     folder_names = [os.path.join(universal_folder, folder) for folder in folder_names]
     # Set up folder and simulation parameters
-    fig_folder = os.path.join(universal_folder, 'comparison figures', variations + ' comparison figures')
+    num_cases = len(folder_names)
+    fig_folder = os.path.join(universal_folder, 'comparison figures', variations)
     case_info = {
         "folder_names": folder_names,
         "fig_folder": fig_folder,
         "case_names": case_names,
         "num_cases": num_cases,
-        "dTdz": dTdz,
-        "mld": mld,
-        "F_s": F_s
+        "case_opt": case_opt
     }
     return case_info
 ### -------------------------BINNING----------------------------------------- ###
@@ -51,7 +61,7 @@ def azimuthal_avg(var, X, Y, dx_scale = None, return_r = False):
         ncirc = ncirc//2+1      # full circular shells
     r_bin = np.sqrt((X/dx_scale)**2 + (Y/dx_scale)**2).astype(int)
     counts = np.bincount(r_bin.flat)  # number of points in each radial shell, including corners
-    print(f'r_bin shape: {r_bin.shape}, var shape: {var.shape}')
+    #print(f'r_bin shape: {r_bin.shape}, var shape: {var.shape}')
     bin_var = np.bincount(r_bin.flat, weights=var.flat)
 
     # cut off the corners that aren't full circles.
@@ -86,8 +96,6 @@ def binning_oc_multi(reader, names, center=(0.0, 0.0), nt_max=None):
     nr = np.min(nx[:-1]) // 2
 
     M = radial_binning_matrix(x, y, dx_scale, nr)
-    print(f'Binning matrix shape: {M.shape}')
-    print(nx, nt, nr)
     X2 = x[:, None, None]
     Y2 = y[None, :, None]
 
@@ -110,7 +118,6 @@ def binning_oc_multi(reader, names, center=(0.0, 0.0), nt_max=None):
             fields['w'] = velocities_to_center(reader.lazy_field('w', t).compute(), axis=-1)
 
         for n in names:
-            print(fields[n].shape)
             out[n][it] = M @ fields[n].reshape(nx[0] * nx[1], nx[2])   # (nr, nz)
         del fields
     return out

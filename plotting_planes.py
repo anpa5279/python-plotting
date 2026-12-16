@@ -16,42 +16,42 @@ def plot_var_planeslice(time, it, fig_folder, hor, z, var, case_names, loc = 0.0
     cmap = var['cmap']
     colorbar_label = var['label']
     range_var = var['range']
-    td = time / 3600 / 24
+    td = time / 3600
     ar = np.abs(zlim[1]-zlim[0]) / np.abs(ylim[1]-ylim[0])
     if plane == 'YZ': #yz plane
         plane = 'YZ plane'
         xlabel = "y [m]"
         ylabel = "Depth [m]"
-        title = name + ', ' + plane + ', ' + f'{td:.2f} days'
+        title = name + ', ' + plane + ', ' + f'{td:.2f} hours'
         out_folder = f'x = {loc:.2f} m'
     elif plane == 'XZ': #xz plane
         plane = 'XZ plane'
         xlabel = "x [m]"
         ylabel = "Depth [m]"
-        title = name + ', ' + plane + ', ' + f'{td:.2f} days'
+        title = name + ', ' + plane + ', ' + f'{td:.2f} hours'
         out_folder = f'y = {loc:.2f} m'
     elif plane == 'XY': #xy plane
         plane = 'XY plane'
         xlabel = "x [m]"
         ylabel = "y [m]"
-        title = name + ', ' + plane + ', ' + f'{td:.2f} days'
+        title = name + ', ' + plane + ', ' + f'{td:.2f} hours'
         out_folder = f'z = {loc:.2f} m'
     elif plane == 'binning':
         xlabel = "r [m]"
         ylabel = "Depth [m]"
-        title = name + ', ' + f'{td:.2f} days'
+        title = name + ', ' + f'{td:.2f} hours'
         out_folder = f''
     else:
         raise ValueError("Invalid plane specified. Choose from 'YZ', 'XZ', 'XY', or 'binning'.")
 
-    outdir = os.path.join(fig_folder, 'comparison plume analysis/', range_name, plane, out_folder)
+    outdir = os.path.join(fig_folder, range_name, plane, out_folder)
     os.makedirs(outdir, exist_ok=True)
     num_cases = len(case_names)
     ncols = 4
     if num_cases < ncols*2:
         ncols = num_cases
     nrows = int(math.ceil(num_cases/ncols))
-    hor_len = 12.0
+    hor_len = 13.0
     if num_cases == 1:
         hor_len = 7.0 if ar >= 3.0 else 12.0
         vert_len = hor_len * np.abs(ar-2)
@@ -59,7 +59,6 @@ def plot_var_planeslice(time, it, fig_folder, hor, z, var, case_names, loc = 0.0
         hor_len = 12.0
         vert_len = (hor_len * ar / (ncols) + 0.25 )* nrows - 1.0
     size_in = (hor_len, vert_len)#(4 * num_cases, 8)
-    extent = [ylim[0], ylim[1], zlim[0], zlim[1]]
     fig, axes = plt.subplots(nrows, ncols, figsize=size_in, sharey = True, sharex = True, constrained_layout=True)
     # Force even pixel dimensions at 200 dpi
     w_px = int(fig.get_figwidth() * fig.dpi)
@@ -76,24 +75,27 @@ def plot_var_planeslice(time, it, fig_folder, hor, z, var, case_names, loc = 0.0
     axes = [axes] if num_cases == 1 else axes.ravel()
     fig.suptitle(title)
     for n in range(num_cases):
-        if num_cases > 1:
-            slice_opt = planeslice[n]
+
+        slice_opt = planeslice[n] if num_cases > 1 else planeslice
+        if num_cases>1:
+            extent = [np.min(hor[n]), np.max(hor[n]), np.min(z[n]), np.max(z[n])]
         else:
-            slice_opt = planeslice
+            extent = [np.min(hor), np.max(hor), np.min(z), np.max(z)]
+
         if 'log' in range_name and 'w' not in range_name and 'neg' not in range_name:
             slice_opt[slice_opt <= 0] = 10**(-16)
-            im = axes[n].imshow(slice_opt, extent =extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.LogNorm(vmin=range_var[0], vmax=range_var[-1]))
-        elif any(('log' in range_name, 'neg' in range_name)):
-            im = axes[n].imshow(slice_opt, extent =extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.SymLogNorm(linthresh=1e-5, vmin=range_var[0], vmax=range_var[-1]))
+            im = axes[n].imshow(slice_opt, extent = extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.LogNorm(vmin=range_var[0], vmax=range_var[-1]))
+        elif 'log' in range_name or 'neg' in range_name:
+            im = axes[n].imshow(slice_opt, extent = extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.SymLogNorm(linthresh=1e-6, vmin=range_var[0], vmax=range_var[-1]))
         else:
-            im = axes[n].imshow(slice_opt, vmin=range_var[0], vmax=range_var[-1], extent =extent, interpolation ='none', origin ='lower', cmap = cmap)
+            im = axes[n].imshow(slice_opt, vmin=range_var[0], vmax=range_var[-1], extent = extent, interpolation ='none', origin ='lower', cmap = cmap)
         if num_cases > 1:
             axes[n].set_title(case_names[n])
-        
+
         axes[n].set_xlim(ylim)
         axes[n].set_ylim(zlim)
-        
         axes[n].set_aspect('equal')
+
         if n == 0 or n%ncols == 0:
             axes[n].set_ylabel(ylabel)
         if n >= (nrows - 1) * ncols:
@@ -140,7 +142,7 @@ def plot_debug_planeslice(it, title, fig_folder, hor, z, var, case_names, loc = 
     else:
         raise ValueError("Invalid plane specified. Choose from 'YZ', 'XZ', 'XY', or 'binning'.")
 
-    outdir = os.path.join(fig_folder, 'comparison plume analysis', range_name, 'debugging', plane, out_folder)
+    outdir = os.path.join(fig_folder, range_name, 'debugging', plane, out_folder)
     os.makedirs(outdir, exist_ok=True)
     num_cases = len(case_names)
     ncols = num_cases
@@ -170,11 +172,11 @@ def plot_debug_planeslice(it, title, fig_folder, hor, z, var, case_names, loc = 
         extent = [hor[n].min(), hor[n].max(), z[n].min(), z[n].max()]
         if 'log' in range_name and 'w' not in range_name and 'neg' not in range_name:
             planeslice[n][planeslice[n] <= 0] = 10**(-16)
-            im = axes[n].imshow(planeslice[n], extent =extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.LogNorm(vmin=range_var[0], vmax=range_var[-1]))
+            im = axes[n].imshow(planeslice[n], extent = extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.LogNorm(vmin=range_var[0], vmax=range_var[-1]))
         elif any(('log' in range_name, 'neg' in range_name)):
-            im = axes[n].imshow(planeslice[n], extent =extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.SymLogNorm(linthresh=1e-6, vmin=range_var[0], vmax=range_var[-1]))
+            im = axes[n].imshow(planeslice[n], extent = extent, interpolation ='none', origin ='lower', cmap = cmap, norm=colors.SymLogNorm(linthresh=1e-6, vmin=range_var[0], vmax=range_var[-1]))
         else:
-            im = axes[n].imshow(planeslice[n], vmin=range_var[0], vmax=range_var[-1], extent =extent, interpolation ='none', origin ='lower', cmap = cmap)
+            im = axes[n].imshow(planeslice[n], vmin=range_var[0], vmax=range_var[-1], extent = extent, interpolation ='none', origin ='lower', cmap = cmap)
         if num_cases > 1:
             axes[n].set_title(case_names[n])
         if loc_opt is not None:

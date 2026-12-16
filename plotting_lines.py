@@ -10,7 +10,7 @@ import scipy
 from plotting_general import save_frame
 ### -------------------------PLOTTING 1D LINES FUNCTIONS------------------------- ###
 ## xy averages ##
-def plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, save_folder = 'profiles', error_norm = None):
+def plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, save_folder = 'profiles', zlim = (-128, 0), error_norm = None):
     """
     Plot rms, xy averages, or vertical centerlines for each variable
     comparing all cases on the same axes, one subplot per variable.
@@ -48,7 +48,6 @@ def plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, save_folder = '
         save_folder = os.path.join(save_folder, 'with error')
     else:
         with_error = False
-        save_folder = os.path.join(save_folder)
     outdir = os.path.join(fig_folder, save_folder)
     os.makedirs(outdir, exist_ok=True)
 
@@ -62,8 +61,8 @@ def plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, save_folder = '
     gridspec_kw =np.ones(nrows)
     gridspec_kw[-1] = 0.4 # add space for universal legend
     gridspec_kw = {'height_ratios': gridspec_kw}
-    hor_len = 12.0
-    vert_len = hor_len * (nrows-1) / (ncols) + 2.5
+    hor_len = 13.0
+    vert_len = hor_len * (nrows-1) / (ncols) + 1.5
     size_in = (hor_len, vert_len)
     fig, axes = plt.subplots(nrows, ncols, figsize=size_in, sharey=True, constrained_layout=True, gridspec_kw=gridspec_kw)
     for a in axes[-1, :]:
@@ -87,14 +86,15 @@ def plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, save_folder = '
         range_var = lines_var_it[var_name]['range']
         for n, case in enumerate(case_names):
             if num_cases==1 or n == num_cases-1:
-                ax.plot(profiles[n], z[n], color = case_opt[case]['color'], linestyle=case_opt[case]['linestyle'], linewidth = 2.0, label=case)
+                z_opt = z if num_cases==1 else z[n]
+                ax.plot(profiles[n], z_opt, color = case_opt[case]['color'], linestyle=case_opt[case]['linestyle'], linewidth = 2.0, label=case)
             else:
                 ax.plot(profiles[n], z[n], color = case_opt[case]['color'], linestyle=case_opt[case]['linestyle'], linewidth = 2.0, label=case)
         ax.set_title(title)
         ax.set_xlabel(label)
         ax.set_xlim(range_var)
         ax.ticklabel_format(axis='x', style='sci', scilimits=(-2,2), useMathText=True) 
-    axes[0].set_ylim(ymin=-80, ymax=0.0)#(ymin = min(z[-1]), ymax = 0.0)
+    axes[0].set_ylim(zlim)
     axes[0].set_ylabel('z [m]')
     axes[n_vars].set_ylabel('z [m]')
 
@@ -114,7 +114,7 @@ def plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, save_folder = '
         case_handles = [Line2D([0], [0], color = case_opt[case]['color'], linestyle=case_opt[case]['linestyle'], linewidth = 2.0, label=case)for n, case in enumerate(case_names)]
         fig.legend(handles=case_handles,
                 loc='lower center',
-                handlelength = 0.9,
+                handlelength = 0.96,
                 ncols=np.ceil(num_cases/2).astype(int) if num_cases > 4 else num_cases,
                 bbox_to_anchor=(0.5, 0.0))
 

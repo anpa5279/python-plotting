@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 from reader import OceananigansData
 from plotting_general import plot_format, create_video, comparison_plot_opt
 from plotting_planes import plot_var_planeslice, plot_debug_planeslice
+from plotting_lines import plot_lines
 from interpolation import point, interp1d_axis
 # ==========================================================
 # FLAGS
@@ -13,27 +14,27 @@ from interpolation import point, interp1d_axis
 plot_xt = False
 plot_yt = False
 plot_zt = False
-plot_rt = False
 plot_xy_plane = False
 plot_bin_plane = True
-debugging = False
+plot_vert_profiles = False
 
+debugging = False
 temporal_avg = False
 video = True
 
 if debugging:
     plot_bin_plane = True
 if temporal_avg:
-    nsteps =11 # number of time steps to average over for plotting, also trying 5
+    nsteps = 11 # number of time steps to average over for plotting, also trying 5
 
 
 # ==========================================================
 # MODEL INFORMATION
 # ==========================================================
-folder = '/Users/annapauls/Documents/Github repositories/3d_langmuir_gpu/localoutputs/scheme-tests/longer/WENO9/dx0.0625'
+folder = '/Users/annapauls/Documents/Github repositories/3d_langmuir_gpu/localoutputs/paper cases/case5/local tests/128-128-256'
 
 outdir = os.path.join(folder, 'figures')
-reader = OceananigansData(folder, salinity = True, with_halos=True, read_fields=False)
+reader = OceananigansData(folder, salinity = True, read_fields=False)
 
 # collecting model information for all cases
 x = reader.x
@@ -60,10 +61,26 @@ S_tol = 10**(-6)
 mld = 60
 g = 9.80665
 T0 = reader.T0
+alpha = reader.alpha
+beta = reader.beta
 
 # ==========================================================
 # ANALYSIS
 # ==========================================================
+if plot_bin_plane and not debugging:
+    range_names = ['T', 'w', 'log w', 'log Tracer']#, "b_fluc"]#, "log b_fluc"]
+    var_names = ['T', 'w', 'w', 'S']#, "b'"]#, "b'"]#
+    var_units = ['[K]', '[m/s]', '[m/s]', '[g/kg]']#, r'[m/s$^2$]']#, r'[m/s$^2$]']
+    cmap_opt = ['Blues_r', 'RdBu_r', 'RdBu_r', 'Blues']#, 'RdBu_r', 'RdBu_r']#, 'RdBu_r']
+elif plot_bin_plane and debugging:
+    range_names = ['log Tracer'] 
+    var_names = ['S'] 
+    var_units = ['[g/kg]']
+    cmap_opt = ['Blues']
+if plot_vert_profiles:
+    range_names = ['T', 'w', 'log w', 'log Tracer', "b_fluc"]#, "log b_fluc"]
+    var_names = ['T', 'w', 'w', 'S', "b'"]#, "b'"]#
+    var_units = ['[K]', '[m/s]', '[m/s]', '[g/kg]', r'[m/s$^2$]']#, r'[m/s$^2$]']
 if plot_yt or plot_xt:
     z_loc = -1.0*np.array([mld, mld+1, mld+2, mld+5, mld+10])#, mld+20]) #-[mld, ]
 # load in information
@@ -131,21 +148,29 @@ if plot_xy_plane:
 
     if reader.salinity:
         S_hor = reader.field_slice('S', plane='XY')
-if plot_bin_plane and not debugging:
-    range_names = ['T', 'ur', 'w', 'S', 'log w', 'log Tracer'] 
-    var_names = ['T', 'ur', 'w', 'S', 'w', 'S'] 
-    var_units = [r'[$^\circ$C]', '[m/s]', '[m/s]', '[g/kg]', '[m/s]', '[g/kg]']
-    cmap_opt = ['Blues_r', 'RdBu_r', 'RdBu_r', 'Blues', 'RdBu_r', 'Blues']
-elif plot_bin_plane and debugging:
-    range_names = ['log Tracer'] 
-    var_names = ['S'] 
-    var_units = ['[g/kg]']
-    cmap_opt = ['Blues']
-
+if plot_vert_profiles:
+    S_avg = reader.load_averages('S', binning = True)
+    S_center = reader.field_centerline('S', binning = True)
+    T_avg = reader.load_averages('T', binning = True)
+    T_center = reader.field_centerline('T', binning = True)
+    T_fluc_center = T_center - T_avg
+    w_center = reader.field_centerline('w', binning = True)
 if plot_bin_plane or debugging:
     variables = {}
-    for n in range(len(range_names)):
-        variables[range_names[n]] = {'var':reader.load_binning_var(var_names[n]), 'title': var_names[n], 'label':var_units[n], 'cmap': cmap_opt[n], 'range_name':range_names[n]}
+    for n, name in enumerate(range_names):
+        if 'b_fluc' in name:
+            S = reader.load_binning_var('S')
+            T = reader.load_binning_var('T')
+            b = g*(T*alpha-S*beta)
+            b_avg = np.mean(b, axis=(0, 1))
+            b_fluc = b-b_avg
+            variables[name] = {'var':b_fluc, 'title': var_names[n], 'label':var_units[n], 'cmap': cmap_opt[n], 'range_name':range_names[n]}
+        elif 'bw' in name:
+            w = reader.load_binning_var('w')
+            bw = b_fluc*w
+            variables[name] = {'var':bw, 'title': var_names[n], 'label':var_units[n], 'cmap': cmap_opt[n], 'range_name':range_names[n]}
+        else:
+            variables[name] = {'var':reader.load_binning_var(var_names[n]), 'title': var_names[n], 'label':var_units[n], 'cmap': cmap_opt[n], 'range_name':range_names[n]}
 
 # finding centerlines
 if temporal_avg:
@@ -164,23 +189,16 @@ print("finished loading data")
 # ==========================================================
 # PLOTTING
 # ==========================================================
-
-mld_var = np.arange(-10**2, 10**2)
-mld_array = -mld * np.ones(len(mld_var))
 ranges = {}
-ranges['w'] = [-2*10**-3, 2*10**-3]
-ranges['b_fluc'] = [-7*10**(-4), 7*10**(-4)]
-ranges['gradw'] = [-0.05, 0.05]
-ranges['gradb'] = [-0.0008, 0.0008]
-ranges['b_rms'] = [0, 1.5*10**(-5)]
-ranges['vel_rms'] = [0, 4*10**-3]
-ranges['S'] = [0.0, 0.1]
-ranges['log Tracer'] =[S_tol, 0.1]
+ranges['log Tracer'] =[S_tol, 0.05]
+ranges['Tracer_fluc'] = [-0.2, 0.2]
+ranges['Tracer_avg'] = [0, 8*10**(-4)]
+ranges['T'] = [T0 - 0.9, T0 + 0.01]
+ranges['w'] = [-1*10**(-1), 1*10**(-1)]
 ranges['log w'] = ranges['w']
-ranges['T'] =[T0 - 0.7, T0 + 0.05]
-ranges['ur'] = [-1*10**(-2), 1*10**(-2)]
-factor = 10**(-2)
-nvars = 7
+ranges['S'] = [0.0, 0.1]
+ranges['S_avg'] = [0, 1.0*10**(-3)]
+ranges['T_fluc_center'] = [-5*10**(-1), 5*10**(-1)]
 plot_format(fontsize = 20)
 os.makedirs(outdir, exist_ok=True)
 if plot_zt:
@@ -318,7 +336,19 @@ if plot_xt:
         frame_path = os.path.join(outdir, rf'z{z_loc[j]}_{file}')
         plt.savefig(frame_path)
         plt.close(fig)
-    
+if plot_vert_profiles:
+    case_opt = {}
+    case_opt['Derecho Run'] = {'color': 'black', 'linestyle': 'solid'}
+    for it, t_it in enumerate(reader.t):
+        lines_var_it = {}
+        lines_var_it['S'] = {'var':[S_avg[it, :], ], 'title': r'$\langle\text{S}\rangle_{\text{r}}$', 'label': '[g/kg]', 'range': ranges['S_avg'] }
+        lines_var_it['S_center'] = {'var':[S_center[it, :], ], 'title': r"S(0, z)", 'label': '[g/kg]', 'range': ranges['S']}
+        lines_var_it['T'] = {'var':[T_avg[it, :], ], 'title': r'$\langle\text{T}\rangle_{\text{r}}$', 'label': "[K]", 'range': ranges['T']}
+        lines_var_it['T_fluc_center'] = {'var':[T_fluc_center[it, :], ], 'title': r"T'(0, z)", 'label': "[K]", 'range': ranges['T_fluc_center']}
+        lines_var_it['w_center'] = {'var':[w_center[it, :], ], 'title': r"w(0, z)", 'label': "[m/s]", 'range': ranges['w']}
+        title = f'{t_it/3600:.2f} hours'
+        vert_dir_frames = plot_lines(title, it, case_opt, outdir, z, lines_var_it)
+        del lines_var_it
 if plot_xy_plane:
     hor_ranges = ranges.copy()
     hor_ranges['S'] = [S_tol, 0.2]
@@ -345,7 +375,7 @@ if plot_bin_plane:
                 variables[var]['range'] = ranges[var]
                 var_temp = variables[var].copy()
                 var_temp['var'] = variables[var]['var'][it, :, :].T
-                bin_dir[range_names[dir]] = plot_var_planeslice(time[it], it, outdir, r, z, var_temp, ['',], plane='binning', ylim = (0, 32), zlim = (np.min(z), 0.0))
+                bin_dir[range_names[dir]] = plot_var_planeslice(time[it], it, outdir, r, z, var_temp, ['',], plane='binning', ylim = (0, np.max(r) + dx[0]/2), zlim = (np.min(z), 0.0))
     elif temporal_avg and not debugging:
         l_bin = [lx[0]/2, lx[-1]]
         for it in range(n_start, n_end):
@@ -363,6 +393,15 @@ if plot_bin_plane:
                 var_temp['var'] = variables[var]['var'][it-(nsteps-1)//2:it+(nsteps-1)//2, :, :]
                 title = var_names[dir]+f" temporal average, t = {time[it-(nsteps-1)//2]/3600:.2f} to {time[it+(nsteps-1)//2]/3600:.2f} hours"
                 bin_dir[var] = plot_debug_planeslice(it, title, outdir, r, z, var_temp, ['',], plane='binning', ylim = (0, 32), zlim = (-55, -35), loc_opt = np.array([-50, -40]))
+    elif debugging:
+        l_bin = [lx[0]/2, lx[-1]]
+        for it in range(nt):
+            for dir, var in enumerate(range_names):
+                variables[var]['range'] = ranges[var]
+                var_temp = variables[var].copy()
+                var_temp['var'] = variables[var]['var'][it, :, :].T
+                print(it, var, np.min(var_temp['var']), np.max(var_temp['var']))
+                bin_dir[range_names[dir]] = plot_var_planeslice(time[it], it, outdir, r, z, var_temp, ['',], plane='binning', ylim = (0, 128), zlim = (np.min(z), 0.0))
 # creating videos
 if video:
     if plot_xy_plane:
@@ -376,3 +415,6 @@ if video:
             print(f"creating video for {name}")
             print(f"bin_dir[range_names[n]] = {bin_dir[range_names[n]]}")
             create_video(bin_dir[range_names[n]], outdir, 'binning', name+'debugging')
+    
+    if plot_vert_profiles:
+        create_video(vert_dir_frames, outdir, 'vert_profiles', '')

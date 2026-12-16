@@ -100,7 +100,7 @@ y = readers[0].y
 # physical parameters
 x0 = 0.0
 centery = 0.0
-rj = 5 # m, radius of salinity flux circle at the surface
+rj = 4 # m, e-folding length scale of inlet condition
 g = 9.80665  # gravity in m/s^2
 rho0 = 1026
 T0 = 25

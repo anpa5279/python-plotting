@@ -56,14 +56,13 @@ alpha = np.empty(num_cases)
 for i, folder in enumerate(folder_names):
     folder = os.path.join(universal_folder, folder)
     readers.append(OceananigansData(folder, salinity = salinity))
-    readers[-1].load_equation_of_state()
     alpha[i] = readers[-1].alpha
 
 
 # physical parameters
 x0 = 0.0
 y0 = 0.0
-rj = 5 # m, radius of salinity flux circle at the surface
+rj = 4 # m, e-folding length scale of inlet condition
 g = 9.80665  # gravity in m/s^2
 N = dTdz*alpha*g # buoyancy frequency in 1/s
 

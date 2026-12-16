@@ -6,7 +6,7 @@ import dask.array as da
 from interpolation import plane_slice_calc, velocities_to_center, vertical_line, horizontal_line
 
 class OceananigansData:
-    def __init__(self, folder, temperature=True, salinity = False, with_halos=False, grid_specs = False, Sval=None, read_fields=True, file_name='fields'):
+    def __init__(self, folder, temperature=True, salinity = False, with_halos=False, grid_specs = False, Sval=None, read_fields=True, file_name='fields', T0=298.15, alpha=2e-4, beta=7.8e-4):
         self.folder = folder
 
         # Grid-related (set by load_grid)
@@ -37,17 +37,14 @@ class OceananigansData:
         self.u_f = None         # friction velocity
 
         # equation of state information
-        self.b = None
+        self.salinity = salinity
+        self.temperature = temperature
         if salinity:
-            self.salinity = salinity
             self.Sval = Sval
-            self.beta = None
-        else:
-            self.salinity = False
+            self.beta = beta
         if temperature:
-            self.temperature = temperature
-            self.T0 = None
-            self.alpha = None
+            self.T0 = T0
+            self.alpha = alpha
 
         # collecting all jld2 and h5 files names in folder
         self.all_files = [f for f in os.listdir(self.folder) if (f.endswith('.jld2') or f.endswith('.h5'))]
@@ -100,11 +97,8 @@ class OceananigansData:
         else:
             self.centerline= False
 
-        self.load_time()
+        self.load_time(read_fields)
         self.load_grid()
-
-        if temperature or salinity:
-            self.load_equation_of_state()
 
         self.field_opt = {
             'u': {'x':'f', 'y':'c', 'z':'c'},
@@ -191,19 +185,24 @@ class OceananigansData:
             self.r = self.r - self.dx[0]/2
             self.dr = self.r[1] - self.r[0]
     # ------------------------- TIME ------------------------------------ #
-    def load_time(self):
+    def load_time(self, read_fields):
         if self.averaging:
             with h5py.File(os.path.join(self.folder, self.averaging_file), 'r') as f:
                 t_group = f['timeseries/t']
+
                 self.t_save_avg = np.array(sorted(float(k) for k in t_group.keys()))
                 self.time_avg = np.array([t_group[str(int(k))][()] for k in self.t_save_avg])
-        if self.centerline:
+        if self.centerline and self.centerline_output is not None:
             with h5py.File(os.path.join(self.folder, self.centerline_output), 'r') as f:
                 t_group = f['timeseries/t']
                 self.t_save_center = np.array(sorted(float(k) for k in t_group.keys()))
-            
                 self.time_center = np.array([t_group[str(int(k))][()] for k in self.t_save_center])
-        if len(self.files) != 0:
+        if self.binning:
+            with h5py.File(os.path.join(self.folder, self.bin_file), 'r') as f:
+                self.t = f['/ccc/dimensions/time'][()]
+                self.nt = len(self.t)
+                self.dt = self.t[1] - self.t[0] if self.nt > 1 else None
+        if read_fields:
             with h5py.File(os.path.join(self.folder, self.files[0]), 'r') as f:
                 t_group = f['timeseries/t']
 
@@ -212,13 +211,7 @@ class OceananigansData:
 
                 self.nt = len(self.t)
                 self.dt = self.t[1] - self.t[0] if self.nt > 1 else None
-        elif self.binning:
-            with h5py.File(os.path.join(self.folder, self.bin_file), 'r') as f:
-                self.t = f['/ccc/dimensions/time'][()]
-                self.nt = len(self.t)
-                self.dt = self.t[1] - self.t[0] if self.nt > 1 else None
 
-            
     # ------------------------ ADDITIONAL PARAMETERS -------------------- #
     def load_coriolis(self):
         with h5py.File(os.path.join(self.folder, self.files[0]), 'r') as f:
@@ -235,31 +228,6 @@ class OceananigansData:
     def load_friction_velocity(self):
         with h5py.File(os.path.join(self.folder, self.files[0]), 'r') as f:
             self.u_f = f['IC/friction_velocity'][()]
-    def load_equation_of_state(self, T0 = 25):
-        """
-        Load thermal expansion (alpha) and optionally
-        haline contraction (beta).
-        """
-        self.T0 = T0
-        if len(self.files) != 0:
-            fname = os.path.join(self.folder, self.files[-1])
-            with h5py.File(fname, 'r') as f:
-                self.alpha = f['buoyancy/formulation/equation_of_state/thermal_expansion'][()]
-                if self.salinity:
-                    self.beta = f['buoyancy/formulation/equation_of_state/haline_contraction'][()]
-        elif self.averaging:
-            fname = os.path.join(self.folder, self.averaging_file)
-            with h5py.File(fname, 'r') as f:
-                self.alpha = f['buoyancy/formulation/equation_of_state/thermal_expansion'][()]
-                if self.salinity:
-                    self.beta = f['buoyancy/formulation/equation_of_state/haline_contraction'][()]
-
-        else:
-            fname = os.path.join(self.folder, self.bin_file)
-            with h5py.File(fname, 'r') as f:
-                self.alpha = f['buoyancy/formulation/equation_of_state/thermal_expansion'][()]
-                if self.salinity:
-                    self.beta = f['buoyancy/formulation/equation_of_state/haline_contraction'][()]
 
     # ------------------------- INTERNAL UTILS -------------------------- #
 
@@ -526,7 +494,7 @@ class OceananigansData:
                 out = out - self.u_s
 
             return out.compute().squeeze()
-    def field_centerline(self, field, steps=None, binning=False):
+    def field_centerline(self, field, steps=None, binning = True):
         """
         Returns a 1D slice of the field along the centerline throughout time.
         Output shape is (nt,).
@@ -564,7 +532,7 @@ class OceananigansData:
 
                 if field == 'u' and self.u_s is not None:
                     centerline = centerline - self.u_s
-        elif binning and self.binning: # centerline files do not exist, but binning file does — load from there
+        elif self.binning: # centerline files do not exist, but binning file does — load from there
             field_data = self.load_binning_var(field)
             centerline = field_data[:, 0, :] # (nt, Nz)
         else: # no centerline files at all — need to extract from field files
@@ -665,7 +633,6 @@ class OceananigansData:
             b_fluc_centerline = b_fluc[:, 0, :]
             return b_avg, b_rms, b_centerline, b_fluc_centerline
         elif file == 'buoyancy_profile.h5':
-            self.load_equation_of_state()
             g = 9.80665
             if os.path.exists(buoyancy_file) and not self.centerline and not self.averaging: # the buoyancy file exists and no centerline or averaging files exist
                 with h5py.File(buoyancy_file, 'r') as f:

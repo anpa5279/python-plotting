@@ -18,28 +18,37 @@ import h5py
 import numpy as np
 
 from reader import OceananigansData
-
 # ==========================================================
-# SETTINGS
+# FLAGS
 # ==========================================================
-folder = '/scratch/alpine/anpa5279/dxi00625/weno9/testing'
-
-field_files_flag = True
-high_freq_files_flag = False
-time_step_debugging = False   # also save the very last time step as one global 3D file
+local = True
+if local:
+    bin_combine_flag = True
+    read_field_files = False
+else:
+    read_field_files = True
+    field_files_flag = True
+    high_freq_files_flag = False
+    time_step_debugging = False   # also save the very last time step as one global 3D file
 
 salinity = True
 with_halos = False
 
-# Raw xy_avg files store a sum over ranks, so each run's averages are divided by
-# THAT run's own number of ranks before being combined. The result is written to
-# a file ending in '_condensed.jld2' so the reader knows not to divide by Nranks again.
-AVG_OUT_NAME = 'xy_avg_condensed.jld2'
-DEBUG_OUT_NAME = 'last_time_step.jld2'
+# ==========================================================
+# SETTINGS
+# ==========================================================
+folder = '/Users/annapauls/Documents/Github repositories/3d_langmuir_gpu/localoutputs/paper cases/case2'
+#'/scratch/alpine/anpa5279/dxi00625/weno9/testing'
 
 PICKUP_NAME = 'pickup'
 OUTDIR_NAME = 'condensed_files'
 
+if not local:
+    # Raw xy_avg files store a sum over ranks, so each run's averages are divided by
+    # THAT run's own number of ranks before being combined. The result is written to
+    # a file ending in '_condensed.jld2' so the reader knows not to divide by Nranks again.
+    AVG_OUT_NAME = 'xy_avg_condensed.jld2'
+    DEBUG_OUT_NAME = 'last_time_step.jld2'
 
 # ==========================================================
 # HELPERS
@@ -59,8 +68,6 @@ class Level:
     def halo(self):
         """x-halo size on each side of the saved field arrays (0 if no halos)."""
         return int(self.reader.hx[0]) if with_halos else 0
-
-
 def find_pickup_chain(top_folder):
     """[folder, folder/pickup, folder/pickup/pickup, ...] for every folder that exists."""
     chain = [top_folder]
@@ -69,22 +76,16 @@ def find_pickup_chain(top_folder):
         if not os.path.isdir(nxt):
             return chain
         chain.append(nxt)
-
-
 def has_field_files(level_folder):
     """Same criterion OceananigansData uses to find field files."""
     return any(f.endswith('.jld2') and f.startswith('fields')
                for f in os.listdir(level_folder))
-
-
 def ensure_grid_info(level_folder, top_folder):
     """The reader wants a grid_info.jld2; borrow the original run's if the pickup has none."""
     gi = os.path.join(level_folder, 'grid_info.jld2')
     if not os.path.exists(gi):
         print(f'  No grid_info in {level_folder}; copying from {top_folder}')
         shutil.copy2(os.path.join(top_folder, 'grid_info.jld2'), gi)
-
-
 def rank_ratio(level_nranks, main_nranks):
     """How many pickup ranks make up one original rank."""
     if level_nranks == main_nranks:
@@ -95,8 +96,6 @@ def rank_ratio(level_nranks, main_nranks):
         f'Pickup run has {level_nranks} ranks and the original has {main_nranks}; '
         f'only an equal or integer-multiple rank count is supported.'
     )
-
-
 def merge_along_x(pieces, halo):
     """
     Stitch per-rank arrays together along x. Raw field arrays are stored (z, y, x),
@@ -112,8 +111,6 @@ def merge_along_x(pieces, halo):
         hi = p.shape[-1] if i == n - 1 else p.shape[-1] - halo
         trimmed.append(p[..., lo:hi])
     return np.concatenate(trimmed, axis=-1)
-
-
 # ==========================================================
 # LAST TIME STEP (DEBUGGING)
 # ==========================================================
@@ -122,7 +119,6 @@ def strip_halos(arr, hx):
     hx_, hy, hz = hx
     arr = arr[hz:-hz or None, hy:-hy or None, hx_:-hx_ or None]
     return arr.transpose(2, 1, 0)
-
 
 def save_last_time_step(level, outdir, variables):
     """
@@ -157,7 +153,6 @@ def save_last_time_step(level, outdir, variables):
                     n = nx_local[var]
                     dsets[var][rank * n:(rank + 1) * n] = block
 
-
 # ==========================================================
 # FIELD FILES
 # ==========================================================
@@ -185,6 +180,43 @@ def append_field_level(level, main_files, outdir, ratio, variables):
                     dst.create_dataset(f'timeseries/{var}/{new}',
                                        data=merge_along_x(pieces, level.halo))
 
+def append_bin_level(levels, outdir, variables):
+    nt = 0
+    bin_path = os.path.join(outdir, 'binning_rtz.h5')
+    time = []
+    time_off = 0
+    for n, lv in enumerate(levels):
+        r = lv.reader
+        dx = r.dx
+        lx = r.lx
+        nt += r.nt
+        print(r.nt)
+        nr = np.min(r.nx[:2])//2
+        nz = r.nx[-1]
+        time = np.append(time, r.t[1:] + time_off)
+        time_off += time[-1]
+        z = r.z
+        dx_scale = max(dx[:-1]) # not including dz
+        r_bin = np.arange(max(dx[:-1])/2, min(lx[:-1])/2, dx_scale)
+    nt -= n
+    print(nt)
+    for var in variables:
+        var_bin = np.empty((nt, nr, nz))
+        nt_offset = 0
+        for n, lv in enumerate(levels):
+            nt_offset += lv.iter_offset
+            r = lv.reader
+            var_lv = r.load_binning_var(var)
+            var_bin[nt_offset:r.nt+nt_offset, :, :] = var_lv
+            nt_offset += lv.iter_offset
+        with h5py.File(bin_path, "a") as f:
+            f.create_dataset(f'ccc/{var}', data=var_bin)
+
+    for key, data in {'ccc/dimensions/r_bin': r_bin, 'ccc/dimensions/z': z,
+                        'ccc/dimensions/time': time}.items():
+        with h5py.File(bin_path, "a") as f:
+            if key in f: del f[key]
+            f.create_dataset(key, data=data)
 
 # ==========================================================
 # HIGH-FREQUENCY FILES (xy average + centerline)
@@ -217,83 +249,104 @@ def append_highfreq_level(level, is_first, is_last, f_avg, f_cen, variables):
                 f_cen.create_dataset(f'timeseries/{var}/{new}',
                                      data=src_cen[f'timeseries/{var}/{k}'][:])
 
-
 # ==========================================================
 # MAIN
 # ==========================================================
 def main():
     outdir = os.path.join(folder, OUTDIR_NAME)
     os.makedirs(outdir, exist_ok=True)
-    shutil.copy2(os.path.join(folder, 'grid_info.jld2'), os.path.join(outdir, 'grid_info.jld2'))
+    if local:
+        chain = find_pickup_chain(folder)
+        if bin_combine_flag:
+            variables = ['w', 'T', 'S']#['ur', 'utheta', 'w', 'T', 'S'] if salinity else ['ur', 'utheta', 'w', 'T']
+        else:
+            variables = ['u', 'v', 'w', 'T', 'S'] if salinity else ['u', 'v', 'w', 'T']
+        print(f'Found {len(chain)} run(s) to condense:')
+        levels = []
+        time_off = 0.0
+        iter_off = int(0.0)
+        for i, fld in enumerate(chain):
+            if i > 0:
+                ensure_grid_info(fld, folder)
+            reader = OceananigansData(fld, salinity=salinity, with_halos=with_halos, read_fields=read_field_files)
+            lv = Level(fld, reader, iter_off, time_off)
+            levels.append(lv)
+            print(f'  [{i}] {fld}  (iter_offset = {iter_off}, ranks = {lv.nranks}, x-halo = {lv.halo})')
+            iter_off += int(reader.nt-1)
+            time_off += float(reader.t[-1])
+        # ---- binning files
+        if bin_combine_flag:
+            append_bin_level(levels, outdir, variables)
+    else:
+        shutil.copy2(os.path.join(folder, 'grid_info.jld2'), os.path.join(outdir, 'grid_info.jld2'))
 
-    variables = ['u', 'v', 'w', 'T', 'S'] if salinity else ['u', 'v', 'w', 'T']
+        variables = ['u', 'v', 'w', 'T', 'S'] if salinity else ['u', 'v', 'w', 'T']
 
-    # ---- build the chain of runs: folder, folder/pickup, folder/pickup/pickup, ...
-    chain = find_pickup_chain(folder)
-    print(f'Found {len(chain)} run(s) to condense:')
-    levels = []
-    iter_off, time_off = 0, 0.0
-    for i, fld in enumerate(chain):
-        if not has_field_files(fld):
-            found = sorted(f for f in os.listdir(fld) if f.endswith(('.jld2', '.h5')))
-            msg = (f'No field files (fields*.jld2, excluding fields_pickup*) in {fld}. '
-                   f'.jld2/.h5 files present: {found}')
-            if i == 0:
-                raise FileNotFoundError(msg)
-            print(f'  WARNING: {msg}\n  Stopping the chain here; later pickups (if any) are ignored.')
-            break
-        if i > 0:
-            ensure_grid_info(fld, folder)
-        rdr = OceananigansData(fld, salinity=salinity, with_halos=with_halos, file_name='fields' if i==0 else 'fields_pickup')
-        lv = Level(fld, rdr, iter_off, time_off)
-        levels.append(lv)
-        print(f'  [{i}] {fld}  (ranks = {lv.nranks}, x-halo = {lv.halo}, '
-              f'last saved iteration = {int(rdr.t_save[-1])})')
-        iter_off += int(rdr.t_save[-1])
-        time_off += float(rdr.t[-1])
+        # ---- build the chain of runs: folder, folder/pickup, folder/pickup/pickup, ...
+        chain = find_pickup_chain(folder)
+        print(f'Found {len(chain)} run(s) to condense:')
+        levels = []
+        iter_off, time_off = 0, 0.0
+        for i, fld in enumerate(chain):
+            if not has_field_files(fld):
+                found = sorted(f for f in os.listdir(fld) if f.endswith(('.jld2', '.h5')))
+                msg = (f'No field files (fields*.jld2, excluding fields_pickup*) in {fld}. '
+                    f'.jld2/.h5 files present: {found}')
+                if i == 0:
+                    raise FileNotFoundError(msg)
+                print(f'  WARNING: {msg}\n  Stopping the chain here; later pickups (if any) are ignored.')
+                break
+            if i > 0:
+                ensure_grid_info(fld, folder)
+            reader = OceananigansData(fld, salinity=salinity, with_halos=with_halos, file_name='fields' if i==0 else 'fields_pickup')
+            lv = Level(fld, reader, iter_off, time_off)
+            levels.append(lv)
+            print(f'  [{i}] {fld}  (ranks = {lv.nranks}, x-halo = {lv.halo}, '
+                f'last saved iteration = {int(reader.t_save[-1])})')
+            iter_off += int(reader.t_save[-1])
+            time_off += float(reader.t[-1])
 
-    if time_step_debugging:
-        save_last_time_step(levels[-1], outdir, variables)
+        if time_step_debugging:
+            save_last_time_step(levels[-1], outdir, variables)
 
-    main_level = levels[0]
-    main_nranks = main_level.nranks
-    ratios = [rank_ratio(lv.nranks, main_nranks) for lv in levels[1:]]
-    same_nprocs = all(r == 1 for r in ratios)
-    print(f'Same number of processors across all runs: {same_nprocs}')
+        main_level = levels[0]
+        main_nranks = main_level.nranks
+        ratios = [rank_ratio(lv.nranks, main_nranks) for lv in levels[1:]]
+        same_nprocs = all(r == 1 for r in ratios)
+        print(f'Same number of processors across all runs: {same_nprocs}')
 
-    if any(lv.halo != main_level.halo for lv in levels[1:]):
-        raise ValueError('Halo size differs between runs; cannot combine field files.')
+        if any(lv.halo != main_level.halo for lv in levels[1:]):
+            raise ValueError('Halo size differs between runs; cannot combine field files.')
 
-    # ---- field files
-    if field_files_flag:
-        print(f'Copying field files to {outdir}')
-        main_files = list(main_level.reader.files)
-        for name in main_files:
-            shutil.copy2(os.path.join(folder, name), os.path.join(outdir, name))
-        for i, (lv, ratio) in enumerate(zip(levels[1:], ratios), start=1):
-            print(f'Level {i}: {lv.folder}')
-            append_field_level(lv, main_files, outdir, ratio, variables)
-
-    # ---- high-frequency files
-    if high_freq_files_flag:
-        avg_out = os.path.join(outdir, AVG_OUT_NAME)
-        cen_out = os.path.join(outdir, 'centerline.jld2')
-        print(f'Combining averaging and centerline files into {outdir}')
-        with h5py.File(avg_out, 'w') as f_avg, h5py.File(cen_out, 'w') as f_cen:
-            for i, lv in enumerate(levels):
+        # ---- field files
+        if field_files_flag:
+            print(f'Copying field files to {outdir}')
+            main_files = list(main_level.reader.files)
+            for name in main_files:
+                shutil.copy2(os.path.join(folder, name), os.path.join(outdir, name))
+            for i, (lv, ratio) in enumerate(zip(levels[1:], ratios), start=1):
                 print(f'Level {i}: {lv.folder}')
-                append_highfreq_level(lv, i == 0, i == len(levels) - 1,
-                                      f_avg, f_cen, variables)
+                append_field_level(lv, main_files, outdir, ratio, variables)
 
-            # buoyancy information from the original run
-            with h5py.File(os.path.join(folder, main_level.reader.averaging_file), 'r') as f:
-                alpha = f['buoyancy/formulation/equation_of_state/thermal_expansion'][()]
-                beta = f['buoyancy/formulation/equation_of_state/haline_contraction'][()]
-            f_avg.create_dataset('buoyancy/formulation/equation_of_state/thermal_expansion', data=alpha)
-            f_avg.create_dataset('buoyancy/formulation/equation_of_state/haline_contraction', data=beta)
+        # ---- high-frequency files
+        if high_freq_files_flag:
+            avg_out = os.path.join(outdir, AVG_OUT_NAME)
+            cen_out = os.path.join(outdir, 'centerline.jld2')
+            print(f'Combining averaging and centerline files into {outdir}')
+            with h5py.File(avg_out, 'w') as f_avg, h5py.File(cen_out, 'w') as f_cen:
+                for i, lv in enumerate(levels):
+                    print(f'Level {i}: {lv.folder}')
+                    append_highfreq_level(lv, i == 0, i == len(levels) - 1,
+                                        f_avg, f_cen, variables)
 
-    print(f'Condensed files saved to {outdir}')
+                # buoyancy information from the original run
+                with h5py.File(os.path.join(folder, main_level.reader.averaging_file), 'r') as f:
+                    alpha = f['buoyancy/formulation/equation_of_state/thermal_expansion'][()]
+                    beta = f['buoyancy/formulation/equation_of_state/haline_contraction'][()]
+                f_avg.create_dataset('buoyancy/formulation/equation_of_state/thermal_expansion', data=alpha)
+                f_avg.create_dataset('buoyancy/formulation/equation_of_state/haline_contraction', data=beta)
 
+        print(f'Condensed files saved to {outdir}')
 
 if __name__ == '__main__':
     main()

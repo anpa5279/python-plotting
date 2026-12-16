@@ -15,13 +15,12 @@ from plotting_planes import plot_var_planeslice
 # plotting flags
 plot_plane_vert = False
 plot_plane_hor = False
-plot_plane_bin_vert = False
+plot_plane_bin_vert = True
 plot_depths = False
 plot_plume_z = False
 plot_higher_output_data = False
 plot_vert_profiles = False
 plot_horiz_profiles = False
-plot_hor_bin_profiles = True
 plot_scaling_analysis_text = False
 
 video = True
@@ -31,17 +30,13 @@ binning_only = True
 temporal_avg = False
 plot_difference = False
 
-if plot_vert_profiles or plot_horiz_profiles or plot_plume_z:
+if plot_horiz_profiles or plot_plume_z:
     buoyancy_calc = True
 else:
     buoyancy_calc = False
 if binning_only:
-    if plot_horiz_profiles:
-        plot_horiz_profiles = False
-        plot_hor_bin_profiles = True
-    if plot_vert_profiles:
-        plot_vert_profiles = False
-        plot_plane_bin_vert = True
+    plot_horiz_profiles = False
+    plot_hor_bin_profiles = True if plot_horiz_profiles else False
     fluc_file = 'binning_rtz.h5'
 else:
     fluc_file = 'fluctuations.h5'
@@ -62,34 +57,34 @@ stokes = False
 # ==========================================================
 contour = 0.01
 name_uni = f'contour-{contour:.4f}'
-universal_folder = '/Users/annapauls/Documents/Github repositories/3d_langmuir_gpu/localoutputs/scheme-tests/longer'
+universal_folder = '/Users/annapauls/Documents/Github repositories/3d_langmuir_gpu/localoutputs/paper cases/case6/local tests'
 
-variations = 'else'
+variations = 'else' #'top 3 cases', 'convergence test'
 if variations != 'else':
     cases_info = comparison_info(variations, universal_folder = universal_folder)
     case_names = cases_info['case_names']
     num_cases = cases_info['num_cases']
     folder_names = cases_info['folder_names']
     fig_folder = cases_info['fig_folder']
+    case_opt = cases_info['case_opt']
 else:
-    dx_res = 0.25
-    folder_names = [f'WENO5/dx{dx_res}', f'WENO5/dx{dx_res*0.5}', f'WENO5/dx{dx_res*0.5**2}', 
-                    f'WENO9/dx{dx_res}', f'WENO9/dx{dx_res*0.5}', f'WENO9/dx{dx_res*0.5**2}'] 
-
-    case_names = [rf'WENO5, $\Delta x = {dx_res}$', rf'WENO5, $\Delta x = {dx_res*0.5}$', rf'WENO5, $\Delta x = {dx_res*0.5**2}$', 
-                  rf'WENO9, $\Delta x = {dx_res}$', rf'WENO9, $\Delta x = {dx_res*0.5}$', rf'WENO9, $\Delta x = {dx_res*0.5**2}$'] #
-    case_opt = [3, 3] #[1, ]
+    folder_names = ['64-64-640', #'64-64-128', '64-64-192', '64-64-256','64-64-384', '64-64-512', 
+                    '96-96-640', #'96-96-128', '96-96-192', '96-96-256', '96-96-384', '96-96-512', 
+                    #'128-128-128', '128-128-192', '128-128-256', '128-128-384', 
+                    ] 
+    case_names = [r'$N_x=64, N_z=640$', #r'$N_x=64, N_z=128$', r'$N_x=64, N_z=192$', r'$N_x=64, N_z=256$', r'$N_x=64, N_z=384$', r'$N_x=64, N_z=512$', 
+                  r'$N_x=96, N_z=640$',#r'$N_x=96, N_z=128$', r'$N_x=96, N_z=192$', r'$N_x=96, N_z=256$', r'$N_x=96, N_z=384$', r'$N_x=96, N_z=512$', 
+                  #r'$N_x=128, N_z=128$', r'$N_x=128, N_z=192$', r'$N_x=128, N_z=256$', r'$N_x=128, N_z=384$', 
+                  ] 
+    case_opt = [1, ]#[3, 3, 3, ]
     case_opt = comparison_plot_opt(case_names, distinct_groups = case_opt)
-    folder_names = [f'WENO5/dx{dx_res*0.5**2}', f'WENO9/dx{dx_res*0.5}', f'WENO9/dx{dx_res*0.5**2}']
-    case_names = [rf'WENO5, $\Delta x = {dx_res*0.5**2}$', rf'WENO9, $\Delta x = {dx_res*0.5}$', rf'WENO9, $\Delta x = {dx_res*0.5**2}$']
-    case_opt = {case: case_opt[case] for case in case_names}
 
     num_cases = len(folder_names)
 
-    fig_folder = os.path.join(universal_folder, 'comparison figures', 'top 3 cases')#f'dx{dx_res}')
-    dTdz = 0.01*np.ones(num_cases)
-    mld = 60**np.ones(num_cases)
-    F_s = 0.1*np.ones(num_cases)
+    fig_folder = os.path.join(universal_folder, 'comparison figures', 'Nz = 640')
+dTdz = 0.01*np.ones(num_cases)
+mld = 60**np.ones(num_cases)
+F_s = 0.1*np.ones(num_cases)
 
 # ==========================================================
 # READERS
@@ -102,12 +97,12 @@ for n, folder in enumerate(folder_names):
     else:
         salinity.append(True)
     folder = os.path.join(universal_folder, folder)
-    readers.append(OceananigansData(folder, salinity = salinity[n], Sval = 0.1, read_fields=False))
+    readers.append(OceananigansData(folder, salinity = salinity[n], Sval = 0.1, read_fields=False))#, file_name='fields_wTS'))#))
 
 # ==========================================================
 # MODEL INFORMATION
 # ==========================================================
-if plot_plane_bin_vert or plot_hor_bin_profiles or plot_scaling_analysis_text:
+if any([plot_plane_bin_vert, plot_hor_bin_profiles, plot_scaling_analysis_text]):
     r = []
 x = []
 y = []
@@ -128,14 +123,16 @@ for n, reader in enumerate(readers):
     lx[:, n] = reader.lx
     nt_min = int(np.min([nt_min, reader.nt]))
 
-    if plot_plane_bin_vert or plot_hor_bin_profiles or plot_scaling_analysis_text:
+    if any([plot_plane_bin_vert, plot_hor_bin_profiles, plot_scaling_analysis_text]):
         r.append(reader.r)
 
-    if plot_vert_profiles or plot_higher_output_data:
+    if (plot_vert_profiles and not binning_only) or plot_higher_output_data:
         nt_avg_loc = len(reader.time_avg)
         if nt_avg_loc < nt_avg:
             nt_avg = nt_avg_loc
             min_time_avg = reader.time_avg
+    else:
+        min_time_avg = reader.t
 
 lx[-1, :] = -lx[-1, :]
 
@@ -144,16 +141,15 @@ lx[-1, :] = -lx[-1, :]
 # ==========================================================
 x0 = 0.0
 y0 = 0.0
-rj = 5 # m, radius of salinity flux circle at the surface
 g = 9.80665  # gravity in m/s^2
-T0 = 25
+T0 = 25+273.15
 S_tol = 10**(-6)
 w0 = -0.001
 Sval = 0.1
 
 # collecting variables for plotting
 if plot_horiz_profiles or plot_hor_bin_profiles:
-    loc_z = [-10,]#[-70, -mld[0], -50, -40, -30, -20, -10]#
+    loc_z = [-10, -20, -30, -40]#[-70, -mld[0], -50, -40, -30, -20, -10]#
     factor = 0.7
     hor_str = ' '.join([f"{depth} m" for depth in loc_z])
     name_xy = name_uni + f"at z = {hor_str}"
@@ -161,8 +157,6 @@ if plot_hor_bin_profiles:
     S_range = [np.inf, -np.inf]
     b_range = [np.inf, -np.inf]
     w_range = [np.inf, -np.inf]
-
-
 
 # ==========================================================
 # ANALYSIS
@@ -183,6 +177,7 @@ bw_plane = []
 # vertical averages
 T_avg = []
 S_avg = []
+#S_sum = [] #for when the horizontal domain varies
 b_avg = []
 
 ur_avg = []
@@ -289,27 +284,31 @@ for n, reader in enumerate(readers):
         S_center.append(reader.field_centerline('S', binning = binning_only))
         w_center.append(reader.field_centerline('w', binning = binning_only))
     if plot_vert_profiles or plot_plume_z:
-        if binning_only:
-            ur_rms.append(reader.load_rms('ur', file = fluc_file))
-            ur_avg.append(reader.load_averages('ur', binning = binning_only))
-        else:
-            u_rms.append(reader.load_rms('u', file = fluc_file))
-            v_rms.append(reader.load_rms('v', file = fluc_file))
-        w_rms.append(reader.load_rms('w', file = fluc_file))
+        #if binning_only:
+            #ur_rms.append(reader.load_rms('ur', file = fluc_file))
+            #ur_avg.append(reader.load_averages('ur', binning = binning_only))
+        #else:
+        #    u_rms.append(reader.load_rms('u', file = fluc_file))
+        #    v_rms.append(reader.load_rms('v', file = fluc_file))
+        #w_rms.append(reader.load_rms('w', file = fluc_file))
 
-        S_avg.append(reader.load_averages('S', binning = binning_only))
+        #S_avg.append(reader.load_averages('S', binning = binning_only))
+        S = reader.load_binning_var('S')
+        #S_sum.append(np.sum(S, axis = 1))
+        S_avg.append(np.mean(S[:, :32, :], axis = 1))
 
-        b_avg.append(b_avg_loc)
-        b_center.append(b_centerline_loc)
-        b_fluc_center.append(b_fluc_centerline_loc)
-        bw_fluc_avg.append(reader.load_averages('b_fluc_w', binning = binning_only))
-        b_rms.append(b_rms_loc)
+        #b_avg.append(b_avg_loc)
+        #b_center.append(b_centerline_loc)
+        #b_fluc_center.append(b_fluc_centerline_loc)
+        #bw_fluc_avg.append(reader.load_averages('b_fluc_w', binning = binning_only))
+        #b_rms.append(b_rms_loc)
 
         T_avg.append(reader.load_averages('T', binning = binning_only))
 
         T_center.append(reader.field_centerline('T', binning = binning_only))
         T_fluc_center.append(T_center[n]-T_avg[n])
         S_center.append(reader.field_centerline('S', binning = binning_only))
+        w_center.append(reader.field_centerline('w', binning = binning_only))
 
     # load horizontal profile information            
     if plot_horiz_profiles:
@@ -461,35 +460,33 @@ if plot_higher_output_data and temporal_avg_hf:
 # PLOTTING
 # ==========================================================
 # plotting prep
-
-range_names = ['T', 'w', 'S', 'log w', 'log Tracer'] #['T', 'ur', 'w', 'S', 'log w', 'log Tracer'] 
-var_names = ['T', 'w', 'S', 'w', 'S'] #['T', 'ur', 'w', 'S', 'w', 'S'] 
-var_units = [r'[$^\circ$C]', '[m/s]', '[g/kg]', '[m/s]', '[g/kg]'] #[r'[$^\circ$C]', '[m/s]', '[m/s]', '[g/kg]', '[m/s]', '[g/kg]']
-cmap_opt = ['Blues_r', 'RdBu_r', 'Blues', 'RdBu_r', 'Blues'] #['Blues_r', 'RdBu_r', 'RdBu_r', 'Blues', 'RdBu_r', 'Blues']
-plot_format(fontsize = 20)
+range_names = ['log w', 'log Tracer'] #'T', 'w', 
+var_names = ['w', 'S'] #'T', 'w', 
+var_units = ['[m/s]', '[g/kg]']#'[K]', '[m/s]', 
+cmap_opt = ['RdBu_r', 'Blues']#'Blues_r', 'RdBu_r', 
+plot_format(fontsize = 18)
 if plot_plane_vert or plot_plane_hor or plot_plane_bin_vert:
     variable_dir = {}
     variable_dir_hor = {}
     bin_dir = {}
 
 ranges = {}
-ranges['log Tracer'] =[S_tol, 0.15]
-ranges['Tracer negative'] = [-0.15, 0.15]
+ranges['log Tracer'] =[S_tol, 0.05]
 ranges['Tracer_fluc'] = [-0.2, 0.2]
 ranges['Tracer_avg'] = [0, 8*10**(-4)]
-ranges['T'] = [T0-0.7, T0 + 0.05]
-ranges['w'] = [-2*10**(-1), 2*10**(-1)]#[-8*10**(-2), 8*10**(-2)]
+ranges['T'] = [T0 - 0.01, T0 + 0.001]
+ranges['w'] = [-1.3*10**(-1), 1.3*10**(-1)]
 ranges['u'] = [-5*10**(-3), 5*10**(-3)]
 ranges['ur'] = [-1*10**(-2), 1*10**(-2)]
 ranges['v'] = [-2*10**(-2), 2*10**(-2)]
 ranges['vel_rms'] = [0, 1*10**(-2)]
 ranges['b_rms'] = [0, 1*10**(-4)]
-ranges['S'] = [0.0, 0.1]
+ranges['S'] = [0.0, 0.015]
 ranges['b_fluc_center'] = [-6*10**(-4), 6*10**(-4)]
 ranges['bw_fluc'] = [-1*10**(-6), 1*10**(-6)]
 ranges['S_avg'] = [0, 1.0*10**(-3)]
 ranges['log w'] = [-0.1, 0.1]
-ranges['T_fluc_center'] = [-2*10**(-6), 2*10**(-6)]#[-2*10**(-1), 2*10**(-1)]
+ranges['T_fluc_center'] = [-5*10**(-1), 5*10**(-1)]
 if plot_plane_hor or plot_horiz_profiles:
     ranges_horiz = ranges.copy()
     ranges_horiz['T'] = [T0-0.05, T0+0.05]
@@ -511,6 +508,7 @@ if plot_plane_hor or plot_horiz_profiles:
 if any([plot_plane_vert, plot_plane_hor, plot_plane_bin_vert]):
     time_min = min(time, key=len)
     for it in range(nt_min):
+        print(f"Plotting plane slice {it+1}/{nt_min}")
         if plot_plane_vert or plot_plane_hor:
             if plot_plane_vert:
                 variables = {}
@@ -539,14 +537,13 @@ if any([plot_plane_vert, plot_plane_hor, plot_plane_bin_vert]):
             variables = {}
             for n, var in enumerate(range_names):
                 variables[var] = {'title': var_names[n], 'label':var_units[n], 'cmap': cmap_opt[n], 'range_name':var, 'range':ranges[var]}
-            variables[range_names[0]]['var'] = [T_bin[n][it, :, :].T for n in range(num_cases)]
-            variables[range_names[1]]['var'] = [w_bin[n][it, :, :].T for n in range(num_cases)]
-            variables[range_names[2]]['var'] = [S_bin[n][it, :, :].T for n in range(num_cases)]
-            variables[range_names[3]]['var'] = [w_bin[n][it, :, :].T for n in range(num_cases)]
-            variables[range_names[4]]['var'] = [S_bin[n][it, :, :].T for n in range(num_cases)]
+            #variables['T']['var'] = [T_bin[n][it, :, :].T for n in range(num_cases)]
+            #variables['w']['var'] = [w_bin[n][it, :, :].T for n in range(num_cases)]
+            variables['log w']['var'] = [w_bin[n][it, :, :].T for n in range(num_cases)]
+            variables['log Tracer']['var'] = [S_bin[n][it, :, :].T for n in range(num_cases)]
 
             for n, var in enumerate(range_names):
-                bin_dir[range_names[n]] = plot_var_planeslice(time_min[it], it, fig_folder, r, z, variables[var], case_names, plane='binning', ylim = (0, np.min(lx[:-1, :]/2)), zlim = (np.min(lx[-1, :]), 0))
+                bin_dir[range_names[n]] = plot_var_planeslice(time_min[it], it, fig_folder, r, z, variables[var], case_names, plane='binning', ylim = (0, np.min(lx[:-1, :]/2)), zlim = (-270, 0))#np.max(lx[-1, :])
 if plot_plume_z:
     buoyancy_dir_z = plot_plume_vertical_spatial(min(time, key=len), ranges, case_opt, fig_folder, case_names, name_uni, lx, z, S_avg, u_rms, v_rms, w_rms, b_avg, b_center, r_bin, bur_fluc_avg, bw_fluc_avg, T_avg, T_fluc_center, S_center)
 if plot_higher_output_data:
@@ -562,7 +559,7 @@ if plot_higher_output_data:
     for it in range(n_frames):
         lines_var_it = {}
         lines_var_it['S'] = {'var':[S_plt[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{S}\rangle_{\text{xy}}$', 'label': '[g/kg]', 'range': ranges['S_avg'] }
-        #lines_var_it['T_avg'] = {'var':[T_plt[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{T}\rangle_{\text{xy}}$', 'label': r"[$^\circ$C]", 'range': ranges['T']}
+        lines_var_it['T_avg'] = {'var':[T_plt[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{T}\rangle_{\text{xy}}$', 'label': r"[$^\circ$C]", 'range': ranges['T']}
         lines_var_it['S_center'] = {'var':[S_c_plt[n][it, :] for n in range(num_cases)], 'title': r"S(0, 0, z)", 'label': '[g/kg]', 'range': ranges['S'] }
         lines_var_it['w_center'] = {'var':[w_c_plt[n][it, :] for n in range(num_cases)], 'title': r"w(0, 0, z)", 'label': '[m/s]', 'range': ranges['w'] }
         if temporal_avg_hf:
@@ -591,27 +588,22 @@ if plot_vert_profiles:
             vert_dir_frames = plot_lines(title, it, case_opt, fig_folder, case_names, z, lines_var_it, save_folder = f'profiles temporal average nsteps= {nsteps}')
         del lines_var_it
     else:
-        time_min_opt = np.arange(0, len(min_time_avg), 100) # can change based on data plotted
-        for it, it_opt in enumerate(time_min_opt):
+        for it, it_opt in enumerate(min_time_avg):
             lines_var_it = {}
             if binning_only:
-                lines_var_it['ur_rms'] = {'var':[ur_rms[n][it, :] for n in range(num_cases)], 'title': r'u$_{r,\text{rms}}$', 'label': '[m/s]', 'range': [0, 0.4*ranges['vel_rms'][1]]}
-            else:
-                lines_var_it['u_rms'] = {'var':[u_rms[n][it, :] for n in range(num_cases)], 'title': r'u$_{\text{rms}}$', 'label': '[m/s]', 'range': ranges['vel_rms']}
-                lines_var_it['v_rms'] = {'var':[v_rms[n][it, :] for n in range(num_cases)], 'title': r'v$_{\text{rms}}$', 'label': '[m/s]', 'range': ranges['vel_rms']}
-            lines_var_it['w_rms'] = {'var':[w_rms[n][it, :] for n in range(num_cases)], 'title': r'w$_{\text{rms}}$', 'label': '[m/s]', 'range': [0, 2*ranges['vel_rms'][1]]}
-            lines_var_it['b_rms'] = {'var':[b_rms[n][it, :] for n in range(num_cases)], 'title': r'b$_{\text{rms}}$', 'label': r"[m/s$^2$]", 'range': ranges['b_rms']}
-            if binning_only:
-                lines_var_it['ur_avg'] = {'var':[ur_avg[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{u}_r\rangle_{\text{r}}$', 'label': '[m/s]', 'range': ranges['u']}
-                lines_var_it['S'] = {'var':[S_avg[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{S}\rangle_{\text{r}}$', 'label': '[g/kg]', 'range': ranges['S_avg'] }
-                lines_var_it['T_fluc_center'] = {'var':[T_fluc_center[n][it, :] for n in range(num_cases)], 'title': r"T'(0, z)", 'label': r"[$^\circ$C]", 'range': ranges['T_fluc_center']}
+                #lines_var_it['ur_avg'] = {'var':[ur_avg[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{u}_r\rangle_{\text{r}}$', 'label': '[m/s]', 'range': ranges['u']}
+                lines_var_it['S'] = {'var':[S_avg[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{S}\rangle_{\text{r<32m}}$', 'label': '[g/kg]', 'range': ranges['S_avg']}
+                lines_var_it['S_center'] = {'var':[S_center[n][it, :] for n in range(num_cases)], 'title': r"S(0, z)", 'label': '[g/kg]', 'range': ranges['S']}
+                #lines_var_it['T'] = {'var':[T_avg[n][it, :] for n in range(num_cases)], 'title': r'$\langle\text{T}\rangle_{\text{r}}$', 'label': "[K]", 'range': ranges['T']}
+                #lines_var_it['T_fluc_center'] = {'var':[T_fluc_center[n][it, :] for n in range(num_cases)], 'title': r"T'(0, z)", 'label': "[K]", 'range': ranges['T_fluc_center']}
+                lines_var_it['w_center'] = {'var':[w_center[n][it, :] for n in range(num_cases)], 'title': r"w(0, z)", 'label': "[m/s]", 'range': ranges['w']}
                 title = f'{reader.t[it]/3600:.2f} hours'
             else:
-                lines_var_it['S'] = {'var':[S_avg[n][it_opt, :] for n in range(num_cases)], 'title': r'$\langle\text{S}\rangle_{\text{xy}}$', 'label': '[g/kg]', 'range': ranges['S_avg'] }
+                lines_var_it['S'] = {'var':[S_avg[n][it_opt, :] for n in range(num_cases)], 'title': r'$\langle\text{S}\rangle_{\text{xy}}$', 'label': '[g/kg]', 'range': ranges['S_avg']}
                 lines_var_it['T_fluc_center'] = {'var':[T_fluc_center[n][it_opt, :] for n in range(num_cases)], 'title': r"T'(0, 0, z)", 'label': r"[$^\circ$C]", 'range': ranges['T_fluc_center']}
                 #lines_var_it['b_fluc_center'] = {'var':[b_fluc_center[n][it_opt, :] for n in range(num_cases)], 'title': r"b'(0, 0, z)", 'label': r"[m/s$^2$]", 'range': ranges['b_fluc_center']}
                 title = f'{min_time_avg[it_opt]/3600:.2f} hours'
-            vert_dir_frames = plot_lines(title, it, case_opt, fig_folder, case_names, z, lines_var_it)
+            vert_dir_frames = plot_lines(title, it, case_opt, fig_folder, z, lines_var_it, zlim = [np.min(lx[-1, :]), 0])
         del lines_var_it
 if plot_horiz_profiles:
     hor_dir_frames = {}
