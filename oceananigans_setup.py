@@ -38,7 +38,7 @@ if not salinity:
 # ==========================================================
 # READER
 # ==========================================================
-folder = '/glade/derecho/scratch/apauls/outputs/version109/paper-tests/case6/local/128-128-640'
+folder = '/glade/derecho/scratch/apauls/outputs/version109/paper-tests/case5/local'
 
 print(f"Reading data from {folder}")
 bin_path = os.path.join(folder, 'binning_rtz.h5')
@@ -84,12 +84,11 @@ if binning_flag:
         for n in names:
             data = binning_oc_multi(reader, n)
             if h5names[n] in f: del f[h5names[n]]
-            f.create_dataset(h5names[n], data=data)
-            data_avg = np.mean(data)
+            f.create_dataset(h5names[n], data=data[n])
+            data_avg = np.mean(data[n])
             if 'averages/'+ n in f: del f['averages/'+ n]
             f.create_dataset('averages/'+ n, data=data_avg)
-        del data
-    with h5py.File(bin_path, "a") as f:
+            del data
         for key, data in {'ccc/dimensions/r_bin': r, 'ccc/dimensions/z': z,
                           'ccc/dimensions/time': time}.items():
             if key in f: del f[key]
