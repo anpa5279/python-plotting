@@ -18,7 +18,7 @@ cat > EXEC_STEP << EXEC
 
 #PBS -A UCUB0166
 #PBS -N $jobn
-#PBS -q develop 
+#PBS -q casper 
 #PBS -j oe
 #PBS -l walltime=02:50:00
 #PBS -l select=1:ncpus=$cpus:mem=${mem}GB
