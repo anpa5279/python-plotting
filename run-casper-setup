@@ -23,6 +23,9 @@ cat > EXEC_STEP << EXEC
 #PBS -l walltime=02:50:00
 #PBS -l select=1:ncpus=$cpus:mem=${mem}GB
 
+module load conda
+conda activate npl
+
 python $file
 
 EXEC
